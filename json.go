@@ -20,13 +20,27 @@ var ErrNoJSON = errors.New("agentloop: no JSON object found")
 // the returned error wraps ErrNoJSON.
 func ExtractJSONObject(text string) (string, error) {
 	var candidates []string
-	for _, block := range fencedBlocks(text) {
-		candidates = append(candidates, findBalancedJSONObjects(block)...)
+	var recoveryBlocks []string
+	for _, block := range append(fencedBlocks(text), text) {
+		objects, unclosedProseQuote := findBalancedJSONObjects(block, true)
+		candidates = append(candidates, objects...)
+		if unclosedProseQuote {
+			recoveryBlocks = append(recoveryBlocks, block)
+		}
 	}
-	candidates = append(candidates, findBalancedJSONObjects(text)...)
 	for _, candidate := range candidates {
 		if json.Valid([]byte(candidate)) {
 			return candidate, nil
+		}
+	}
+	// An unmatched prose quote can hide an object. Recover only after the
+	// ordinary scan fails, so quoted examples cannot outrank an existing match.
+	for _, block := range recoveryBlocks {
+		objects, _ := findBalancedJSONObjects(block, false)
+		for _, candidate := range objects {
+			if json.Valid([]byte(candidate)) {
+				return candidate, nil
+			}
 		}
 	}
 	if len(candidates) > 0 {
@@ -66,8 +80,9 @@ func fencedBlocks(text string) []string {
 
 // findBalancedJSONObjects extracts all top-level balanced { ... } substrings
 // from text, taking JSON string literals and backslash escapes into account
-// so braces inside strings never break the scan.
-func findBalancedJSONObjects(s string) []string {
+// so braces inside strings never break the scan. When prose quotes are tracked,
+// it also reports whether the scan ended in an open quote outside an object.
+func findBalancedJSONObjects(s string, trackProseQuotes bool) ([]string, bool) {
 	var objects []string
 	inString := false
 	escaped := false
@@ -89,7 +104,7 @@ func findBalancedJSONObjects(s string) []string {
 
 		switch b {
 		case '"':
-			inString = true
+			inString = depth > 0 || trackProseQuotes
 		case '{':
 			if depth == 0 {
 				startIdx = i
@@ -105,5 +120,5 @@ func findBalancedJSONObjects(s string) []string {
 			}
 		}
 	}
-	return objects
+	return objects, inString && depth == 0
 }
