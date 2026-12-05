@@ -20,6 +20,9 @@ func TestExtractJSONObject(t *testing.T) {
 		{"fenced without language", "```\n{\"a\": 1}\n```", `{"a": 1}`, false},
 		{"fenced with prose", "Here you go:\n```json\n{\"ok\": true}\n```\nDone.", `{"ok": true}`, false},
 		{"prose prefix and suffix", `The answer is {"a": 1} as requested.`, `{"a": 1}`, false},
+		{"unclosed quote in prose", `The model added a "quote before the result: {"ok":true}`, `{"ok":true}`, false},
+		{"quoted brace in prose", `The delimiter is "{" and the answer is {"ok":true}.`, `{"ok":true}`, false},
+		{"quoted object without an unquoted object", `"{}"`, "", true},
 		{"nested braces in strings", `{"code": "if (a) { return b; }", "n": 2}`, `{"code": "if (a) { return b; }", "n": 2}`, false},
 		{"escaped quote with brace in string", `{"s": "a \"} brace"}`, `{"s": "a \"} brace"}`, false},
 		{"first of several objects", `first {"a":1} then {"b":2}`, `{"a":1}`, false},
@@ -66,7 +69,7 @@ func TestExtractJSONObjectUnmarshals(t *testing.T) {
 }
 
 func TestFindBalancedJSONObjects(t *testing.T) {
-	got := findBalancedJSONObjects(`a {"x": {"y": 1}} b {"z": 2} {oops`)
+	got, _ := findBalancedJSONObjects(`a {"x": {"y": 1}} b {"z": 2} {oops`, true)
 	want := []string{`{"x": {"y": 1}}`, `{"z": 2}`}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
